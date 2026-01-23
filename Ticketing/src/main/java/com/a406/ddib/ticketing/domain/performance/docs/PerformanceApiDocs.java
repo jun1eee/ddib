@@ -19,4 +19,13 @@ public interface PerformanceApiDocs {
 
     @ApiDoc(summary = "공연 목록 조회", description = "모든 공연 목록을 조회합니다.", responseSchema = PerformanceResponse.class)
     ResponseEntity<List<PerformanceResponse>> getAllPerformances();
+
+    @ApiDoc(summary = "예매 가능 공연 목록 조회", description = "현재 예매 가능한 공연 목록을 조회합니다.", responseSchema = PerformanceResponse.class)
+    ResponseEntity<List<PerformanceResponse>> getAvailablePerformances();
+
+    @ApiDoc(summary = "오픈 예정 공연 목록 조회", description = "티켓 오픈 예정인 공연 목록을 조회합니다.", responseSchema = PerformanceResponse.class)
+    ResponseEntity<List<PerformanceResponse>> getOpeningSoonPerformances();
+
+    @ApiDoc(summary = "종료된 공연 목록 조회", description = "예매 또는 공연이 종료된 목록을 조회합니다.", responseSchema = PerformanceResponse.class)
+    ResponseEntity<List<PerformanceResponse>> getEndedPerformances();
 }

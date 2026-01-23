@@ -9,4 +9,8 @@ public interface PerformanceService {
     PerformanceResponse createPerformance(PerformanceRequest request);
     PerformanceResponse getPerformance(Long performanceId);
     List<PerformanceResponse> getAllPerformances();
+
+    List<PerformanceResponse> getAvailablePerformances();
+    List<PerformanceResponse> getOpeningSoonPerformances();
+    List<PerformanceResponse> getEndedPerformances();
 }

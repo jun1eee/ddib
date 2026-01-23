@@ -13,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -37,13 +39,15 @@ public class PerformanceServiceImpl implements PerformanceService {
                 request.getDescription(),
                 request.getStartDate(),
                 request.getEndDate(),
+                request.getBookingStartDate(),
+                request.getBookingEndDate(),
                 request.getMaxTicketsPerUser(),
                 request.getPerformanceImg()
         );
 
         Performance savedPerformance = performanceRepository.save(performance);
 
-        return PerformanceResponse.from(savedPerformance);
+        return PerformanceResponse.from(savedPerformance, "UNKNOWN");
     }
 
     @Override
@@ -51,13 +55,48 @@ public class PerformanceServiceImpl implements PerformanceService {
         Performance performance = performanceRepository.findById(performanceId)
                 .orElseThrow(() -> new CustomException(PerformanceErrorCode.PERFORMANCE_NOT_FOUND));
 
-        return PerformanceResponse.from(performance);
+        return PerformanceResponse.from(performance, determineStatus(performance));
     }
 
     @Override
     public List<PerformanceResponse> getAllPerformances() {
         return performanceRepository.findAll().stream()
-                .map(PerformanceResponse::from)
+                .map(p -> PerformanceResponse.from(p, determineStatus(p)))
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<PerformanceResponse> getAvailablePerformances() {
+        return performanceRepository.findAvailablePerformances(LocalDateTime.now()).stream()
+                .map(p -> PerformanceResponse.from(p, "AVAILABLE"))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<PerformanceResponse> getOpeningSoonPerformances() {
+        return performanceRepository.findOpeningSoonPerformances(LocalDateTime.now()).stream()
+                .map(p -> PerformanceResponse.from(p, "OPENING_SOON"))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<PerformanceResponse> getEndedPerformances() {
+        return performanceRepository.findEndedPerformances(LocalDate.now()).stream()
+                .map(p -> PerformanceResponse.from(p, "ENDED"))
+                .collect(Collectors.toList());
+    }
+
+    private String determineStatus(Performance p) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = LocalDate.now();
+
+        if (p.getEndDate().isBefore(today)) {
+            return "ENDED";
+        } else if (p.getBookingStartDate().isAfter(now)) {
+            return "OPENING_SOON";
+        } else if (!p.getBookingStartDate().isAfter(now) && !p.getBookingEndDate().isBefore(now)) {
+            return "AVAILABLE";
+        }
+        return "UNKNOWN";
     }
 }

@@ -9,6 +9,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Entity
 @Getter
@@ -36,6 +37,10 @@ public class Performance extends BaseTimeEntity {
 
     private LocalDate endDate;
 
+    private LocalDateTime bookingStartDate;
+
+    private LocalDateTime bookingEndDate;
+
     @Column(name = "max_tickets_per_user")
     private int maxTicketsPerUser;
 
@@ -44,19 +49,23 @@ public class Performance extends BaseTimeEntity {
 
     @Builder(access = AccessLevel.PRIVATE)
     private Performance(Venue venue, String category, String title, String description,
-                        LocalDate startDate, LocalDate endDate, int maxTicketsPerUser, String performanceImg) {
+                        LocalDate startDate, LocalDate endDate, LocalDateTime bookingStartDate, LocalDateTime bookingEndDate,
+                        int maxTicketsPerUser, String performanceImg) {
         this.venue = venue;
         this.category = category;
         this.title = title;
         this.description = description;
         this.startDate = startDate;
         this.endDate = endDate;
+        this.bookingStartDate = bookingStartDate;
+        this.bookingEndDate = bookingEndDate;
         this.maxTicketsPerUser = maxTicketsPerUser;
         this.performanceImg = performanceImg;
     }
 
     public static Performance create(Venue venue, String category, String title, String description,
-                                     LocalDate startDate, LocalDate endDate, int maxTicketsPerUser, String performanceImg) {
+                                     LocalDate startDate, LocalDate endDate, LocalDateTime bookingStartDate, LocalDateTime bookingEndDate,
+                                     int maxTicketsPerUser, String performanceImg) {
         return Performance.builder()
                 .venue(venue)
                 .category(category)
@@ -64,6 +73,8 @@ public class Performance extends BaseTimeEntity {
                 .description(description)
                 .startDate(startDate)
                 .endDate(endDate)
+                .bookingStartDate(bookingStartDate)
+                .bookingEndDate(bookingEndDate)
                 .maxTicketsPerUser(maxTicketsPerUser)
                 .performanceImg(performanceImg)
                 .build();

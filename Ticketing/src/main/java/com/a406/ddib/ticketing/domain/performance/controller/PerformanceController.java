@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/performances")
+@RequestMapping("/api/event")
 @RequiredArgsConstructor
 public class PerformanceController implements PerformanceApiDocs {
 
@@ -36,6 +36,27 @@ public class PerformanceController implements PerformanceApiDocs {
     @GetMapping
     public ResponseEntity<List<PerformanceResponse>> getAllPerformances() {
         List<PerformanceResponse> responses = performanceService.getAllPerformances();
+        return ResponseEntity.ok(responses);
+    }
+
+    @Override
+    @GetMapping("/available")
+    public ResponseEntity<List<PerformanceResponse>> getAvailablePerformances() {
+        List<PerformanceResponse> responses = performanceService.getAvailablePerformances();
+        return ResponseEntity.ok(responses);
+    }
+
+    @Override
+    @GetMapping("/opening-soon")
+    public ResponseEntity<List<PerformanceResponse>> getOpeningSoonPerformances() {
+        List<PerformanceResponse> responses = performanceService.getOpeningSoonPerformances();
+        return ResponseEntity.ok(responses);
+    }
+
+    @Override
+    @GetMapping("/ended")
+    public ResponseEntity<List<PerformanceResponse>> getEndedPerformances() {
+        List<PerformanceResponse> responses = performanceService.getEndedPerformances();
         return ResponseEntity.ok(responses);
     }
 }
