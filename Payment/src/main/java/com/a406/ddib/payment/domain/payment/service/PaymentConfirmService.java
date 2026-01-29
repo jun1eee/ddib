@@ -7,12 +7,12 @@ import com.a406.ddib.payment.domain.payment.entity.PaymentStatus;
 import com.a406.ddib.payment.domain.payment.event.PaymentEventPublisher;
 import com.a406.ddib.payment.domain.payment.event.PaymentInvalidatedReason;
 import com.a406.ddib.payment.domain.payment.exception.PaymentErrorCode;
+import com.a406.ddib.payment.domain.payment.exception.PaymentException;
 import com.a406.ddib.payment.domain.payment.pg.PaymentPgClient;
+import com.a406.ddib.payment.domain.payment.pg.PgConfirmResult;
 import com.a406.ddib.payment.domain.payment.repository.PaymentRepository;
 import java.time.Clock;
 import java.time.Instant;
-
-import com.a406.ddib.payment.global.exception.CustomException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,10 +27,10 @@ public class PaymentConfirmService {
 	private final PaymentTokenValidator paymentTokenValidator;
 	private final Clock clock;
 
-	@Transactional(noRollbackFor = CustomException.class)
+	@Transactional(noRollbackFor = PaymentException.class)
 	public PaymentConfirmResponse confirm(PaymentConfirmRequest request) {
 		Payment payment = paymentRepository.findByOrderId(request.orderId())
-			.orElseThrow(() -> new CustomException(PaymentErrorCode.ORDER_NOT_FOUND));
+			.orElseThrow(() -> new PaymentException(PaymentErrorCode.ORDER_NOT_FOUND));
 		return confirmInternal(payment, request.paymentKey(), request.amount());
 	}
 
@@ -39,16 +39,16 @@ public class PaymentConfirmService {
 			return PaymentConfirmResponse.from(payment, true);
 		}
 		if (payment.getStatus() != PaymentStatus.READY) {
-			throw new CustomException(PaymentErrorCode.ORDER_NOT_CONFIRMABLE);
+			throw new PaymentException(PaymentErrorCode.ORDER_NOT_CONFIRMABLE);
 		}
 		Instant now = Instant.now(clock);
 		if (amount == null || payment.getAmount() != amount) {
 			markInvalidated(payment, PaymentInvalidatedReason.INVALID_AMOUNT);
-			throw new CustomException(PaymentErrorCode.INVALID_AMOUNT);
+			throw new PaymentException(PaymentErrorCode.INVALID_AMOUNT);
 		}
 		try {
 			paymentTokenValidator.validateForPayment(payment);
-		} catch (CustomException exception) {
+		} catch (PaymentException exception) {
 			if (exception.getErrorCode() == PaymentErrorCode.TOKEN_EXPIRED) {
 				markInvalidated(payment, PaymentInvalidatedReason.TOKEN_EXPIRED);
 				throw exception;
@@ -60,16 +60,16 @@ public class PaymentConfirmService {
 			throw exception;
 		}
 
-//		PgConfirmResult pgResult = paymentPgClient.confirm(paymentKey, payment.getOrderId(), payment.getAmount());
-//		if (!pgResult.success()) {
-//			payment.markFailed(pgResult.errorMessage(), now);
-//			paymentRepository.save(payment);
-//			paymentEventPublisher.publishPaymentFailed(payment, pgResult.errorMessage());
-//			throw new CustomException(PaymentErrorCode.PG_ERROR);
-//		}
-//
-//		Instant approvedAt = pgResult.approvedAt() != null ? pgResult.approvedAt() : now;
-//		payment.markSuccess(paymentKey, pgResult.method(), approvedAt);
+		PgConfirmResult pgResult = paymentPgClient.confirm(paymentKey, payment.getOrderId(), payment.getAmount());
+		if (!pgResult.success()) {
+			payment.markFailed(pgResult.errorMessage(), now);
+			paymentRepository.save(payment);
+			paymentEventPublisher.publishPaymentFailed(payment, pgResult.errorMessage());
+			throw new PaymentException(PaymentErrorCode.PG_ERROR);
+		}
+
+		Instant approvedAt = pgResult.approvedAt() != null ? pgResult.approvedAt() : now;
+		payment.markSuccess(paymentKey, pgResult.method(), approvedAt);
 		Payment saved = paymentRepository.save(payment);
 		paymentEventPublisher.publishPaymentSucceeded(saved);
 		return PaymentConfirmResponse.from(saved, false);

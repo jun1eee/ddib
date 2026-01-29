@@ -15,18 +15,18 @@ import org.springframework.context.annotation.Configuration;
 public class PaymentEventPublisherConfig {
 
 	@Bean
-	@ConditionalOnProperty(name = "payment.events.enabled", havingValue = "true", matchIfMissing = true)
+	@ConditionalOnProperty(name = "outbox.enabled", havingValue = "true", matchIfMissing = true)
 	public PaymentEventPublisher outboxPaymentEventPublisher(
 		OutboxRepository outboxRepository,
 		ObjectMapper objectMapper,
 		PaymentTopicConfig topicConfig,
 		Clock clock
 	) {
-		return new PaymentOutboxEventPublisher(outboxRepository, objectMapper, topicConfig, clock);
+		return new PaymentOutboxEventPublisher(outboxRepository, objectMapper, clock, topicConfig);
 	}
 
 	@Bean
-	@ConditionalOnProperty(name = "payment.events.enabled", havingValue = "false")
+	@ConditionalOnProperty(name = "outbox.enabled", havingValue = "false")
 	public PaymentEventPublisher noOpPaymentEventPublisher() {
 		return new NoOpPaymentEventPublisher();
 	}

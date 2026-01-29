@@ -9,133 +9,64 @@ import com.a406.ddib.payment.domain.payment.event.PaymentFailedEvent;
 import com.a406.ddib.payment.domain.payment.event.PaymentInvalidatedEvent;
 import com.a406.ddib.payment.domain.payment.event.PaymentInvalidatedReason;
 import com.a406.ddib.payment.domain.payment.event.PaymentSucceededEvent;
-import com.a406.ddib.payment.global.outbox.entity.Outbox;
-import com.a406.ddib.payment.global.outbox.event.OutboxEvent;
-import com.a406.ddib.payment.global.outbox.event.OutboxEventType;
 import com.a406.ddib.payment.global.outbox.repository.OutboxRepository;
-import com.fasterxml.jackson.core.JsonProcessingException;
+import com.a406.ddib.payment.global.outbox.service.AbstractOutboxEventPublisher;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
-import java.time.Instant;
-import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 
 @Slf4j
-@RequiredArgsConstructor
-public class PaymentOutboxEventPublisher implements PaymentEventPublisher {
+public class PaymentOutboxEventPublisher extends AbstractOutboxEventPublisher implements PaymentEventPublisher {
 
-	private final OutboxRepository outboxRepository;
-	private final ObjectMapper objectMapper;
 	private final PaymentTopicConfig topicConfig;
-	private final Clock clock;
+
+	public PaymentOutboxEventPublisher(
+		OutboxRepository outboxRepository,
+		ObjectMapper objectMapper,
+		Clock clock,
+		PaymentTopicConfig topicConfig
+	) {
+		super(outboxRepository, objectMapper, clock);
+		this.topicConfig = topicConfig;
+	}
 
 	@Override
 	public void publishPaymentSucceeded(Payment payment) {
-		String eventId = nextEventId();
-		Instant occurredAt = Instant.now(clock);
 		PaymentSucceededEvent event = PaymentSucceededEvent.from(
-			payment,
-			eventId,
-			occurredAt,
-			traceId()
+			payment, nextEventId(), now(), traceId()
 		);
-		saveOutbox(eventId, PaymentEventType.SUCCEEDED, payment.getOrderId(), occurredAt, event, topicConfig.getSucceededTopic());
+		saveOutbox(PaymentEventType.SUCCEEDED, payment.getOrderId(), event, topicConfig.getSucceededTopic());
 	}
 
 	@Override
 	public void publishPaymentFailed(Payment payment, String reason) {
-		String eventId = nextEventId();
-		Instant occurredAt = Instant.now(clock);
 		PaymentFailedEvent event = PaymentFailedEvent.from(
-			payment,
-			reason,
-			eventId,
-			occurredAt,
-			traceId()
+			payment, reason, nextEventId(), now(), traceId()
 		);
-		saveOutbox(eventId, PaymentEventType.FAILED, payment.getOrderId(), occurredAt, event, topicConfig.getFailedTopic());
+		saveOutbox(PaymentEventType.FAILED, payment.getOrderId(), event, topicConfig.getFailedTopic());
 	}
 
 	@Override
 	public void publishPaymentInvalidated(Payment payment, PaymentInvalidatedReason reason) {
-		String eventId = nextEventId();
-		Instant occurredAt = Instant.now(clock);
 		PaymentInvalidatedEvent event = PaymentInvalidatedEvent.from(
-			payment,
-			reason,
-			eventId,
-			occurredAt,
-			traceId()
+			payment, reason, nextEventId(), now(), traceId()
 		);
-		saveOutbox(eventId, PaymentEventType.INVALIDATED, payment.getOrderId(), occurredAt, event, topicConfig.getInvalidatedTopic());
+		saveOutbox(PaymentEventType.INVALIDATED, payment.getOrderId(), event, topicConfig.getInvalidatedTopic());
 	}
 
 	@Override
 	public void publishPaymentExpired(Payment payment) {
-		String eventId = nextEventId();
-		Instant occurredAt = Instant.now(clock);
 		PaymentExpiredEvent event = PaymentExpiredEvent.from(
-			payment,
-			eventId,
-			occurredAt,
-			traceId()
+			payment, nextEventId(), now(), traceId()
 		);
-		saveOutbox(eventId, PaymentEventType.EXPIRED, payment.getOrderId(), occurredAt, event, topicConfig.getExpiredTopic());
+		saveOutbox(PaymentEventType.EXPIRED, payment.getOrderId(), event, topicConfig.getExpiredTopic());
 	}
 
 	@Override
 	public void publishPaymentCanceled(Payment payment, String reason) {
-		String eventId = nextEventId();
-		Instant occurredAt = Instant.now(clock);
 		PaymentCanceledEvent event = PaymentCanceledEvent.from(
-			payment,
-			reason,
-			eventId,
-			occurredAt,
-			traceId()
+			payment, reason, nextEventId(), now(), traceId()
 		);
-		saveOutbox(eventId, PaymentEventType.CANCELED, payment.getOrderId(), occurredAt, event, topicConfig.getCanceledTopic());
-	}
-
-	private void saveOutbox(
-		String eventId,
-		OutboxEventType eventType,
-		String aggregateId,
-		Instant occurredAt,
-		Object event,
-		String topic
-	) {
-		try {
-			String payload = objectMapper.writeValueAsString(event);
-			OutboxEvent outboxEvent = new OutboxEvent(
-				eventId,
-				eventType,
-				aggregateId,
-				payload,
-				topic,
-				occurredAt,
-				traceId()
-			);
-			Outbox outbox = Outbox.from(outboxEvent);
-			outboxRepository.save(outbox);
-			log.debug("Outbox 저장 완료: eventId={}, type={}, aggregateId={}", eventId, eventType, aggregateId);
-		} catch (JsonProcessingException e) {
-			log.error("이벤트 직렬화 실패: eventType={}, aggregateId={}", eventType, aggregateId, e);
-			throw new RuntimeException("이벤트 직렬화 실패", e);
-		}
-	}
-
-	private String nextEventId() {
-		return UUID.randomUUID().toString();
-	}
-
-	private String traceId() {
-		String traceId = MDC.get("traceId");
-		if (traceId == null || traceId.isBlank()) {
-			traceId = MDC.get("X-Trace-Id");
-		}
-		return traceId;
+		saveOutbox(PaymentEventType.CANCELED, payment.getOrderId(), event, topicConfig.getCanceledTopic());
 	}
 }

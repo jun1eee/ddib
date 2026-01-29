@@ -48,14 +48,14 @@ public interface OutboxRepository extends JpaRepository<Outbox, Long> {
 
 	@Query("""
 		SELECT o FROM Outbox o
-		WHERE o.status = :processingStatus
+		WHERE o.id IN :ids
+		  AND o.status = :processingStatus
 		  AND o.claimedBy = :instanceId
-		  AND o.claimedAt = :claimedAt
 		ORDER BY o.createdAt ASC
 		""")
 	List<Outbox> findClaimedEvents(
+		@Param("ids") List<Long> ids,
 		@Param("instanceId") String instanceId,
-		@Param("claimedAt") Instant claimedAt,
 		@Param("processingStatus") OutboxStatus processingStatus
 	);
 

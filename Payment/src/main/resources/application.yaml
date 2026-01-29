@@ -35,6 +35,7 @@ toss:
   secret-key: ${TOSS_SECRET_KEY}
 
 outbox:
+  enabled: ${OUTBOX_ENABLED:true}
   polling-interval-ms: ${OUTBOX_POLLING_INTERVAL_MS:1000}
   batch-size: ${OUTBOX_BATCH_SIZE:100}
   max-retry-count: ${OUTBOX_MAX_RETRY_COUNT:5}
@@ -49,7 +50,6 @@ payment:
     payment-invalidated-topic: ${PAYMENT_INVALIDATED_TOPIC:payment.invalidated}
     payment-expired-topic: ${PAYMENT_EXPIRED_TOPIC:payment.expired}
     payment-canceled-topic: ${PAYMENT_CANCELED_TOPIC:payment.canceled}
-    enabled: ${PAYMENT_EVENTS_ENABLED:true}
 management:
   endpoints:
     web:

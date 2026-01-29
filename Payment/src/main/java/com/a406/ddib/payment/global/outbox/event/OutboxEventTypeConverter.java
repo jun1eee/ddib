@@ -1,6 +1,5 @@
 package com.a406.ddib.payment.global.outbox.event;
 
-import com.a406.ddib.payment.domain.payment.event.PaymentEventType;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 
@@ -17,6 +16,6 @@ public class OutboxEventTypeConverter implements AttributeConverter<OutboxEventT
 		if (dbData == null) {
 			return null;
 		}
-		return PaymentEventType.valueOf(dbData);
+		return OutboxEventTypeRegistry.resolve(dbData);
 	}
 }

@@ -6,6 +6,7 @@ import com.a406.ddib.payment.global.outbox.entity.Outbox;
 import com.a406.ddib.payment.global.outbox.repository.OutboxRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -29,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Slf4j
 @Service
-@ConditionalOnProperty(name = "payment.events.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "outbox.enabled", havingValue = "true", matchIfMissing = true)
 public class OutboxPollingService {
 
 	private static final int SEND_TIMEOUT_SECONDS = 5;
@@ -38,6 +39,7 @@ public class OutboxPollingService {
 	private final KafkaTemplate<String, String> kafkaTemplate;
 	private final MeterRegistry meterRegistry;
 	private final OutboxProperties properties;
+	private final Clock clock;
 	private final String instanceId;
 	private final TransactionTemplate claimTx;
 	private final TransactionTemplate updateTx;
@@ -47,12 +49,14 @@ public class OutboxPollingService {
 		KafkaTemplate<String, String> kafkaTemplate,
 		MeterRegistry meterRegistry,
 		OutboxProperties properties,
-		PlatformTransactionManager transactionManager
+		PlatformTransactionManager transactionManager,
+		Clock clock
 	) {
 		this.outboxRepository = outboxRepository;
 		this.kafkaTemplate = kafkaTemplate;
 		this.meterRegistry = meterRegistry;
 		this.properties = properties;
+		this.clock = clock;
 		this.instanceId = UUID.randomUUID().toString();
 		this.claimTx = new TransactionTemplate(transactionManager);
 		this.updateTx = new TransactionTemplate(transactionManager);
@@ -81,8 +85,8 @@ public class OutboxPollingService {
 		}
 
 		List<Outbox> claimedEvents = outboxRepository.findClaimedEvents(
+			batch.ids(),
 			instanceId,
-			batch.claimedAt(),
 			OutboxStatus.PROCESSING
 		);
 
@@ -92,7 +96,7 @@ public class OutboxPollingService {
 	}
 
 	private ClaimBatch claimBatchIdsInternal() {
-		Instant now = Instant.now();
+		Instant now = Instant.now(clock);
 		Instant expiredTime = now.minus(Duration.ofMinutes(properties.getClaimExpiryMinutes()));
 
 		List<Long> ids = outboxRepository.findClaimCandidateIds(
@@ -167,7 +171,7 @@ public class OutboxPollingService {
 	@Scheduled(cron = "${outbox.cleanup-cron:0 0 3 * * ?}")
 	@Transactional
 	public void cleanupSentEvents() {
-		Instant threshold = Instant.now().minus(Duration.ofHours(properties.getRetentionHours()));
+		Instant threshold = Instant.now(clock).minus(Duration.ofHours(properties.getRetentionHours()));
 		int deleted = outboxRepository.deleteSentEventsBefore(threshold, OutboxStatus.SENT);
 		log.info("Outbox 정리 완료: deletedCount={}", deleted);
 		meterRegistry.counter("outbox.cleanup.deleted").increment(deleted);
@@ -184,7 +188,7 @@ public class OutboxPollingService {
 	public void markSent(Long outboxId) {
 		updateTx.execute(status -> {
 			outboxRepository.findById(outboxId).ifPresent(outbox -> {
-				outbox.markSent(Instant.now());
+				outbox.markSent(Instant.now(clock));
 				outboxRepository.save(outbox);
 				meterRegistry.counter("outbox.sent", "eventType", outbox.getEventType().code()).increment();
 				log.debug("Kafka 전송 성공: eventId={}, topic={}", outbox.getEventId(), outbox.getTopic());
