@@ -1,9 +1,8 @@
 package com.a406.ddib.payment.domain.payment.entity;
 
 import com.a406.ddib.payment.domain.payment.exception.PaymentErrorCode;
+import com.a406.ddib.payment.domain.payment.exception.PaymentException;
 import com.a406.ddib.payment.global.entity.BaseTimeEntity;
-import com.a406.ddib.payment.global.exception.CommonErrorCode;
-import com.a406.ddib.payment.global.exception.CustomException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -132,7 +131,7 @@ public class Payment extends BaseTimeEntity {
 		int amount
 	) {
 		if (seatIds == null || seatIds.isEmpty()) {
-			throw new CustomException(CommonErrorCode.INVALID_REQUEST);
+			throw new PaymentException(PaymentErrorCode.INVALID_REQUEST);
 		}
 		return Payment.builder()
 			.tokenId(tokenId)
@@ -148,10 +147,10 @@ public class Payment extends BaseTimeEntity {
 
 	public void markSuccess(String paymentKey, String method, Instant approvedAt) {
 		if (paymentKey == null || paymentKey.isBlank()) {
-			throw new CustomException(CommonErrorCode.INVALID_REQUEST);
+			throw new PaymentException(PaymentErrorCode.INVALID_REQUEST);
 		}
 		if (approvedAt == null) {
-			throw new CustomException(CommonErrorCode.INVALID_REQUEST);
+			throw new PaymentException(PaymentErrorCode.INVALID_REQUEST);
 		}
 		this.paymentKey = paymentKey;
 		this.method = method;
@@ -180,18 +179,33 @@ public class Payment extends BaseTimeEntity {
 
 	public void markCanceled(int cancelAmount, String cancelReason, Instant canceledAt) {
 		if (this.status != PaymentStatus.SUCCESS) {
-			throw new CustomException(PaymentErrorCode.ORDER_NOT_CONFIRMABLE);
+			throw new PaymentException(PaymentErrorCode.ORDER_NOT_CONFIRMABLE);
 		}
 		if (cancelAmount <= 0 || cancelAmount > this.amount) {
-			throw new CustomException(PaymentErrorCode.INVALID_AMOUNT);
+			throw new PaymentException(PaymentErrorCode.INVALID_AMOUNT);
 		}
 		if (canceledAt == null) {
-			throw new CustomException(CommonErrorCode.INVALID_REQUEST);
+			throw new PaymentException(PaymentErrorCode.INVALID_REQUEST);
 		}
 		this.cancelAmount = cancelAmount;
 		this.cancelReason = cancelReason;
 		this.canceledAt = canceledAt;
 		this.status = PaymentStatus.CANCELED;
+	}
+
+	public void swapSeatId(String removeSeatId, String addSeatId) {
+		if (removeSeatId == null || addSeatId == null) {
+			throw new PaymentException(PaymentErrorCode.INVALID_REQUEST);
+		}
+		List<String> updated = new ArrayList<>(this.seatIds);
+		boolean removed = updated.remove(removeSeatId);
+		if (!removed) {
+			throw new PaymentException(PaymentErrorCode.INVALID_REQUEST);
+		}
+		if (!updated.contains(addSeatId)) {
+			updated.add(addSeatId);
+		}
+		this.seatIds = updated;
 	}
 
 	@Override

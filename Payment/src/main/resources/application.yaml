@@ -26,6 +26,10 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: ${PAYMENT_KAFKA_AUTO_OFFSET_RESET:earliest}
 
 server:
   port: ${PAYMENT_SERVER_PORT:8084}
@@ -50,6 +54,8 @@ payment:
     payment-invalidated-topic: ${PAYMENT_INVALIDATED_TOPIC:payment.invalidated}
     payment-expired-topic: ${PAYMENT_EXPIRED_TOPIC:payment.expired}
     payment-canceled-topic: ${PAYMENT_CANCELED_TOPIC:payment.canceled}
+    ticket-swapped-topic: ${PAYMENT_TICKET_SWAPPED_TOPIC:ticket.swapped}
+    ticket-swapped-group: ${PAYMENT_TICKET_SWAPPED_GROUP:payment}
 management:
   endpoints:
     web:
