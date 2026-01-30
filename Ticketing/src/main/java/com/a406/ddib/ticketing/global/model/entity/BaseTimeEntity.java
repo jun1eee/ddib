@@ -11,12 +11,14 @@ import java.time.LocalDateTime;
 
 @Getter
 @MappedSuperclass
-//@EntityListeners(AuditingEntityListener.class)
+@EntityListeners(AuditingEntityListener.class)
 public abstract class BaseTimeEntity {
 
     @CreatedDate
+    @jakarta.persistence.Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @LastModifiedDate
+    @jakarta.persistence.Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 }

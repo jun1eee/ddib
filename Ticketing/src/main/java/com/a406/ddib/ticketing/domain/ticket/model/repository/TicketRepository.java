@@ -21,4 +21,6 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Ticket t where t.id in :ids order by t.id asc")
     List<Ticket> findAllByIdForUpdate(@Param("ids") List<Long> ids);
+
+	boolean existsByPerformanceIdAndSeatId(Long performanceId, Long seatId);
 }

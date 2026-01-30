@@ -49,8 +49,20 @@ outbox:
   claim-expiry-minutes: ${OUTBOX_CLAIM_EXPIRY_MINUTES:5}
   retention-hours: ${OUTBOX_RETENTION_HOURS:24}
 
+  kafka:
+    bootstrap-servers: ${TICKETING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: ${TICKETING_KAFKA_AUTO_OFFSET_RESET:earliest}
+
 server:
   port: ${TICKETING_SERVER_PORT:8082}
+
+ticketing:
+  events:
+    payment-succeeded-topic: ${TICKETING_PAYMENT_SUCCEEDED_TOPIC:payment.succeeded}
+    payment-succeeded-group: ${TICKETING_PAYMENT_SUCCEEDED_GROUP:ticketing}
 
 springdoc:
   api-docs:
