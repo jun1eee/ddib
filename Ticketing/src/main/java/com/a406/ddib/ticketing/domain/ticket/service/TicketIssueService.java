@@ -6,6 +6,7 @@ import com.a406.ddib.ticketing.domain.performance.model.repository.SeatRepositor
 import com.a406.ddib.ticketing.domain.performance.model.repository.SeatTypePriceRepository;
 import com.a406.ddib.ticketing.domain.ticket.event.PaymentSucceededEvent;
 import com.a406.ddib.ticketing.domain.ticket.model.entity.Ticket;
+import com.a406.ddib.ticketing.domain.ticket.model.entity.TicketStatus;
 import com.a406.ddib.ticketing.domain.ticket.model.repository.TicketRepository;
 import com.a406.ddib.ticketing.global.model.constant.QueueKeyManager;
 import java.util.ArrayList;
@@ -21,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TicketIssueService {
 
-	private static final String STATUS_ISSUED = "ISSUED";
 
 	private final TicketRepository ticketRepository;
 	private final SeatRepository seatRepository;
@@ -51,7 +51,7 @@ public class TicketIssueService {
 			Ticket ticket = Ticket.create(
 				event.userId(),
 				event.paymentId(),
-				STATUS_ISSUED,
+				TicketStatus.ISSUED,
 				seatTypePrice.getPrice(),
 				performanceId,
 				optionId,
