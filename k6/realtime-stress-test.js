@@ -264,6 +264,8 @@ function waitQueueToken(userId, accessToken, startTs, apiBase) {
 }
 
 function seatSelection(userId, queueToken) {
+  if (!queueToken) return;
+
   concurrentUsers.add(1);
   peakVUs.add(__VU);
 
@@ -272,8 +274,8 @@ function seatSelection(userId, queueToken) {
 
   const serverId = Math.floor(Math.random() * 1000);
   const sessionId = randomString(8);
-  const tokenParam = queueToken ? `&queueToken=${encodeURIComponent(queueToken)}` : '';
-  const url = `${baseUrl}/${serverId}/${sessionId}/websocket?performanceId=${PERFORMANCE_ID}&optionId=${OPTION_ID}${tokenParam}&userId=${userId}`;
+  const encodedToken = encodeURIComponent(queueToken);
+  const url = `${baseUrl}/${serverId}/${sessionId}/websocket?performanceId=${PERFORMANCE_ID}&optionId=${OPTION_ID}&queueToken=${encodedToken}&userId=${userId}`;
 
   const wsParams = HOST_HEADER ? { headers: { Host: HOST_HEADER } } : {};
 
@@ -318,6 +320,7 @@ function seatSelection(userId, queueToken) {
 
       if (frame.command === 'ERROR') {
         stompErrors.add(1);
+        console.log(`[VU ${__VU}] [user ${userId}] STOMP ERROR frame received: ${frame.body}`);
         return;
       }
 
@@ -430,8 +433,10 @@ function seatSelection(userId, queueToken) {
       seatReleased.add(releaseTargets.length);
     }
 
-    socket.on('error', () => {
+    socket.on('error', (e) => {
       wsConnectFailed.add(1);
+      const errMsg = e ? String(e) : 'unknown error';
+      console.log(`[VU ${__VU}] [user ${userId}] WebSocket runtime error: ${errMsg} | ${url}`);
     });
 
     socket.setTimeout(function () {
@@ -454,7 +459,16 @@ function seatSelection(userId, queueToken) {
     }, 30000);
   });
 
-  check(res, { 'WebSocket 연결 성공': (r) => r && r.status === 101 });
+  const wsConnected = check(res, { 'WebSocket 연결 성공': (r) => r && r.status === 101 });
+  if (!wsConnected) {
+    const status = res && typeof res.status !== 'undefined' ? res.status : 'N/A';
+    const err = res && res.error ? String(res.error) : 'N/A';
+    const body = res && res.body ? String(res.body).slice(0, 300) : '';
+    console.log(`[VU ${__VU}] [user ${userId}] WebSocket handshake failed: status=${status}, error=${err}, url=${url}`);
+    if (body) {
+      console.log(`[VU ${__VU}] [user ${userId}] WebSocket handshake response body: ${body}`);
+    }
+  }
 }
 
 // ==================== 메인 ====================
@@ -472,8 +486,7 @@ export default function () {
   const queueToken = queued ? waitQueueToken(userId, accessToken, queueStart, apiBase) : null;
 
   if (!queueToken) {
-    // 토큰 실패 시에도 기존과 동일하게 빈 토큰으로 소켓 부하 유발(테스트 모드)
-    seatSelection(userId, '');
+    // test-seats-token.html과 동일하게 유효 토큰이 없으면 소켓 연결을 시도하지 않음
     return;
   }
 
