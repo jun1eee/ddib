@@ -473,8 +473,8 @@ function seatSelection(userId, queueToken) {
 
 // ==================== 메인 ====================
 export default function () {
-  // userId는 1~1000 범위로 순환
-  const userId = ((__VU * 10000 + __ITER) % 1000) + 1;
+  // 모든 VU가 서로 다른 userId로 순차 로그인 (VU1 -> user1, VU2 -> user2, ...)
+  const userId = __VU;
   const apiBase = chooseApiBase(userId);
 
   // 로그인
