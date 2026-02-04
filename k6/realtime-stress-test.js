@@ -230,7 +230,7 @@ function waitQueueToken(userId, accessToken, startTs, apiBase) {
     `${apiBase}/api/queue/status?performanceId=${PERFORMANCE_ID}&optionId=${OPTION_ID}`,
     {
       headers,
-      timeout: '20s',
+      timeout: '60s',
     }
   );
 
@@ -272,7 +272,8 @@ function seatSelection(userId, queueToken) {
 
   const serverId = Math.floor(Math.random() * 1000);
   const sessionId = randomString(8);
-  const url = `${baseUrl}/${serverId}/${sessionId}/websocket?performanceId=${PERFORMANCE_ID}&optionId=${OPTION_ID}&queueToken=${queueToken || ''}&userId=${userId}`;
+  const tokenParam = queueToken ? `&queueToken=${encodeURIComponent(queueToken)}` : '';
+  const url = `${baseUrl}/${serverId}/${sessionId}/websocket?performanceId=${PERFORMANCE_ID}&optionId=${OPTION_ID}${tokenParam}&userId=${userId}`;
 
   const wsParams = HOST_HEADER ? { headers: { Host: HOST_HEADER } } : {};
 
