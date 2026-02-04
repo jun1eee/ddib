@@ -157,18 +157,20 @@ function extractAccessToken(res) {
   } catch (e) {}
 
   // 2) Authorization 헤더 형태: "Bearer xxx"
-  const authHeader = res.headers?.Authorization || res.headers?.authorization;
+  const headers = (res && res.headers) ? res.headers : {};
+  const authHeader = headers.Authorization || headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) return authHeader.substring(7);
 
   // 3) 기타 헤더에 토큰 값이 오는 경우 대비
-  for (const [k, v] of Object.entries(res.headers || {})) {
+  for (const [k, v] of Object.entries(headers)) {
     if (k.toLowerCase().includes('token')) return v;
   }
 
   // 4) 쿠키
-  const cookieNames = Object.keys(res.cookies || {});
+  const cookies = (res && res.cookies) ? res.cookies : {};
+  const cookieNames = Object.keys(cookies);
   for (const name of cookieNames) {
-    const cookie = res.cookies[name];
+    const cookie = cookies[name];
     if (cookie && cookie.length > 0 && cookie[0].value) return cookie[0].value;
   }
 
@@ -179,11 +181,11 @@ function extractAccessToken(res) {
 function login(userId, apiBase) {
   const start = Date.now();
   const url = `${apiBase}/api/auth/test/login?userId=${userId}`;
+  const headers = {};
+  if (HOST_HEADER) headers.Host = HOST_HEADER;
   const res = http.post(url, null, {
     timeout: '10s',
-    headers: {
-      ...(HOST_HEADER ? { Host: HOST_HEADER } : {}),
-    },
+    headers,
   });
   const token = extractAccessToken(res);
 
@@ -198,15 +200,15 @@ function login(userId, apiBase) {
 }
 
 function joinQueue(userId, accessToken, apiBase) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (HOST_HEADER) headers.Host = HOST_HEADER;
+
   const res = http.post(
     `${apiBase}/api/queue/in`,
     JSON.stringify({ performanceId: PERFORMANCE_ID, optionId: OPTION_ID }),
     {
-      headers: {
-        'Content-Type': 'application/json',
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        ...(HOST_HEADER ? { Host: HOST_HEADER } : {}),
-      },
+      headers,
       timeout: '10s',
     }
   );
@@ -220,21 +222,21 @@ function joinQueue(userId, accessToken, apiBase) {
 }
 
 function waitQueueToken(userId, accessToken, startTs, apiBase) {
+  const headers = { Accept: 'text/event-stream' };
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (HOST_HEADER) headers.Host = HOST_HEADER;
+
   const res = http.get(
     `${apiBase}/api/queue/status?performanceId=${PERFORMANCE_ID}&optionId=${OPTION_ID}`,
     {
-      headers: {
-        Accept: 'text/event-stream',
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        ...(HOST_HEADER ? { Host: HOST_HEADER } : {}),
-      },
+      headers,
       timeout: '20s',
     }
   );
 
   const body = res.body || '';
-  const tokenMatch = body.match(/\"queueToken\"\\s*:\\s*\"([^\"\\\\]+)\"/);
-  const statusMatch = body.match(/\"status\"\\s*:\\s*\"ISSUED\"/);
+  const tokenMatch = body.match(/"queueToken"\s*:\s*"([^"\\]+)"/);
+  const statusMatch = body.match(/"status"\s*:\s*"ISSUED"/);
 
   if (tokenMatch && statusMatch) {
     const token = tokenMatch[1];
@@ -480,7 +482,11 @@ export default function () {
 // ==================== 결과 요약 ====================
 export function handleSummary(data) {
   const lines = [];
-  const get = (name) => data.metrics[name]?.values || {};
+  const metrics = (data && data.metrics) ? data.metrics : {};
+  const get = (name) => {
+    const metric = metrics[name];
+    return (metric && metric.values) ? metric.values : {};
+  };
 
   const loginOk = get('login_success').count || 0;
   const loginFail = get('login_failed').count || 0;
@@ -508,18 +514,25 @@ export function handleSummary(data) {
   const connFailed = get('ws_connect_failed').count || 0;
   const sErrors = get('stomp_errors').count || 0;
   const sessions = get('total_sessions').count || 0;
-  const wsConn = data.metrics.ws_connecting?.values || {};
-  const wsSessions = data.metrics.ws_sessions?.values || {};
+  const wsConnMetric = metrics.ws_connecting;
+  const wsConn = (wsConnMetric && wsConnMetric.values) ? wsConnMetric.values : {};
+  const wsSessionsMetric = metrics.ws_sessions;
+  const wsSessions = (wsSessionsMetric && wsSessionsMetric.values) ? wsSessionsMetric.values : {};
 
-  const checksOk = data.metrics.checks?.values?.passes || 0;
-  const checksFail = data.metrics.checks?.values?.fails || 0;
+  const checksMetric = metrics.checks;
+  const checksValues = (checksMetric && checksMetric.values) ? checksMetric.values : {};
+  const checksOk = checksValues.passes || 0;
+  const checksFail = checksValues.fails || 0;
 
   // 엔드포인트 분배 요약 (태그 기반)
   const baseDist = [];
-  Object.keys(data.metrics).forEach((key) => {
+  Object.keys(metrics).forEach((key) => {
     if (!key.startsWith('base_choice{base:')) return;
-    const count = data.metrics[key]?.values?.count || 0;
-    const base = key.match(/base_choice\\{base:(.*)\\}/)?.[1] || key;
+    const metric = metrics[key];
+    const values = (metric && metric.values) ? metric.values : {};
+    const count = values.count || 0;
+    const baseMatch = key.match(/base_choice\{base:(.*)\}/);
+    const base = baseMatch ? baseMatch[1] : key;
     baseDist.push({ base, count });
   });
   if (baseDist.length === 0) baseDist.push({ base: WS_BASE_URLS.join(','), count: requests });
