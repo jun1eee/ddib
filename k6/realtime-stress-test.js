@@ -8,6 +8,8 @@ import { Counter, Trend, Rate, Gauge } from 'k6/metrics';
 const API_BASES = (__ENV.API_BASES
   ? __ENV.API_BASES.split(',').map((s) => s.trim()).filter(Boolean)
   : [__ENV.API_BASE || 'http://172.22.16.1:8080']);
+// Host 헤더 강제 주입 (예: -e HOST_HEADER=api.ddib.store)
+const HOST_HEADER = __ENV.HOST_HEADER;
 // 분산된 실시간 서버 엔드포인트를 콤마로 나열: -e WS_BASE_URLS="ws://rt1/ws,ws://rt2/ws"
 const WS_BASE_URLS = (__ENV.WS_BASE_URLS
   ? __ENV.WS_BASE_URLS.split(',').map((s) => s.trim()).filter(Boolean)
@@ -177,7 +179,12 @@ function extractAccessToken(res) {
 function login(userId, apiBase) {
   const start = Date.now();
   const url = `${apiBase}/api/auth/test/login?userId=${userId}`;
-  const res = http.post(url, null, { timeout: '10s' });
+  const res = http.post(url, null, {
+    timeout: '10s',
+    headers: {
+      ...(HOST_HEADER ? { Host: HOST_HEADER } : {}),
+    },
+  });
   const token = extractAccessToken(res);
 
   if (token) {
@@ -198,6 +205,7 @@ function joinQueue(userId, accessToken, apiBase) {
       headers: {
         'Content-Type': 'application/json',
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(HOST_HEADER ? { Host: HOST_HEADER } : {}),
       },
       timeout: '10s',
     }
@@ -218,6 +226,7 @@ function waitQueueToken(userId, accessToken, startTs, apiBase) {
       headers: {
         Accept: 'text/event-stream',
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(HOST_HEADER ? { Host: HOST_HEADER } : {}),
       },
       timeout: '20s',
     }
@@ -263,7 +272,9 @@ function seatSelection(userId, queueToken) {
   const sessionId = randomString(8);
   const url = `${baseUrl}/${serverId}/${sessionId}/websocket?performanceId=${PERFORMANCE_ID}&optionId=${OPTION_ID}&queueToken=${queueToken || ''}&userId=${userId}`;
 
-  const res = ws.connect(url, {}, function (socket) {
+  const wsParams = HOST_HEADER ? { headers: { Host: HOST_HEADER } } : {};
+
+  const res = ws.connect(url, wsParams, function (socket) {
     let subId = 0;
     let stompConnected = false;
     const occupied = new Set();
