@@ -24,6 +24,9 @@ const ALL_SEATS = Array.from({ length: TOTAL_SEATS }, (_, i) => i + 1);
 const DEFAULT_MAX_VUS = 200;
 // 필요 시 MAX_VUS override 가능
 const MAX_VUS = __ENV.MAX_VUS ? parseInt(__ENV.MAX_VUS) : DEFAULT_MAX_VUS;
+const LOGIN_FAIL_DELAY_SEC = __ENV.LOGIN_FAIL_DELAY_SEC ? parseFloat(__ENV.LOGIN_FAIL_DELAY_SEC) : 2;
+const QUEUE_FAIL_DELAY_SEC = __ENV.QUEUE_FAIL_DELAY_SEC ? parseFloat(__ENV.QUEUE_FAIL_DELAY_SEC) : 2;
+const TOKEN_FAIL_DELAY_SEC = __ENV.TOKEN_FAIL_DELAY_SEC ? parseFloat(__ENV.TOKEN_FAIL_DELAY_SEC) : 3;
 
 // ==================== 메트릭 ====================
 // 로그인 / 대기열
@@ -482,14 +485,24 @@ export default function () {
 
   // 로그인
   const accessToken = login(userId, apiBase);
+  if (!accessToken) {
+    sleep(LOGIN_FAIL_DELAY_SEC);
+    return;
+  }
 
   // 대기열 입장
   const queued = joinQueue(userId, optionId, accessToken, apiBase);
+  if (!queued) {
+    sleep(QUEUE_FAIL_DELAY_SEC);
+    return;
+  }
+
   const queueStart = Date.now();
-  const queueToken = queued ? waitQueueToken(userId, optionId, accessToken, queueStart, apiBase) : null;
+  const queueToken = waitQueueToken(userId, optionId, accessToken, queueStart, apiBase);
 
   if (!queueToken) {
     // test-seats-token.html과 동일하게 유효 토큰이 없으면 소켓 연결을 시도하지 않음
+    sleep(TOKEN_FAIL_DELAY_SEC);
     return;
   }
 
