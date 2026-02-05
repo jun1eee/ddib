@@ -189,7 +189,7 @@ function login(userId, apiBase) {
   const headers = {};
   if (HOST_HEADER) headers.Host = HOST_HEADER;
   const res = http.post(url, null, {
-    timeout: '10s',
+    timeout: '20s',
     headers,
   });
   const token = extractAccessToken(res);
