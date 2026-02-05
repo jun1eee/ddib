@@ -17,16 +17,12 @@ const WS_BASE_URLS = (__ENV.WS_BASE_URLS
 
 const PERFORMANCE_ID = __ENV.PERFORMANCE_ID ? parseInt(__ENV.PERFORMANCE_ID) : 1;
 const OPTION_ID = __ENV.OPTION_ID ? parseInt(__ENV.OPTION_ID) : 1;
-const OPTION_IDS = (__ENV.OPTION_IDS
-  ? __ENV.OPTION_IDS.split(',').map((s) => parseInt(s.trim())).filter((n) => Number.isFinite(n))
-  : [OPTION_ID]);
-const USERS_PER_OPTION = __ENV.USERS_PER_OPTION ? parseInt(__ENV.USERS_PER_OPTION) : 200;
 const TOTAL_SEATS = __ENV.TOTAL_SEATS ? parseInt(__ENV.TOTAL_SEATS) : 98;
 const ALL_SEATS = Array.from({ length: TOTAL_SEATS }, (_, i) => i + 1);
 
-// 옵션별 접속 수 제한(기본 200명): 총 VU = 옵션 수 * 옵션별 인원
-const DEFAULT_MAX_VUS = OPTION_IDS.length * USERS_PER_OPTION;
-// 필요 시 MAX_VUS override 가능 (미지정 시 옵션 수 * 옵션당 인원)
+// 단일 옵션 기준 동시 접속 수(기본 200명)
+const DEFAULT_MAX_VUS = 200;
+// 필요 시 MAX_VUS override 가능
 const MAX_VUS = __ENV.MAX_VUS ? parseInt(__ENV.MAX_VUS) : DEFAULT_MAX_VUS;
 
 // ==================== 메트릭 ====================
@@ -152,12 +148,6 @@ function chooseApiBase(userId) {
   if (API_BASES.length === 1) return API_BASES[0];
   const idx = userId % API_BASES.length;
   return API_BASES[idx];
-}
-
-function chooseOptionId(vu) {
-  const optionIndex = Math.floor((vu - 1) / USERS_PER_OPTION);
-  if (optionIndex < 0 || optionIndex >= OPTION_IDS.length) return null;
-  return OPTION_IDS[optionIndex];
 }
 
 function extractAccessToken(res) {
@@ -487,8 +477,7 @@ function seatSelection(userId, optionId, queueToken) {
 export default function () {
   // 모든 VU가 서로 다른 userId로 순차 로그인 (VU1 -> user1, VU2 -> user2, ...)
   const userId = __VU;
-  const optionId = chooseOptionId(__VU);
-  if (optionId === null) return;
+  const optionId = OPTION_ID;
   const apiBase = chooseApiBase(userId);
 
   // 로그인
@@ -576,7 +565,7 @@ export function handleSummary(data) {
   lines.push('=== Realtime Stress Test Summary ===');
   lines.push(`flow: login -> queue -> token -> realtime seat`);
   lines.push(`target vus: ${MAX_VUS} | ws endpoints: ${WS_BASE_URLS.length}`);
-  lines.push(`options: ${OPTION_IDS.join(',')} | users per option: ${USERS_PER_OPTION}`);
+  lines.push(`option: ${OPTION_ID}`);
   lines.push('');
   lines.push('[login]');
   lines.push(`- success: ${loginOk}`);
