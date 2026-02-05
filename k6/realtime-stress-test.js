@@ -17,11 +17,15 @@ const WS_BASE_URLS = (__ENV.WS_BASE_URLS
 
 const PERFORMANCE_ID = __ENV.PERFORMANCE_ID ? parseInt(__ENV.PERFORMANCE_ID) : 1;
 const OPTION_ID = __ENV.OPTION_ID ? parseInt(__ENV.OPTION_ID) : 1;
+// 시작 OPTION_ID부터 연속 옵션 개수 지정. 예: OPTION_ID=1, OPTION_COUNT=3 => 1,2,3
+const OPTION_COUNT = __ENV.OPTION_COUNT ? parseInt(__ENV.OPTION_COUNT) : 1;
+const EFFECTIVE_OPTION_COUNT = Number.isFinite(OPTION_COUNT) && OPTION_COUNT > 0 ? OPTION_COUNT : 1;
+const OPTION_IDS = Array.from({ length: EFFECTIVE_OPTION_COUNT }, (_, i) => OPTION_ID + i);
 const TOTAL_SEATS = __ENV.TOTAL_SEATS ? parseInt(__ENV.TOTAL_SEATS) : 98;
 const ALL_SEATS = Array.from({ length: TOTAL_SEATS }, (_, i) => i + 1);
 
-// 단일 옵션 기준 동시 접속 수(기본 200명)
-const DEFAULT_MAX_VUS = 200;
+// 옵션당 200명 기준 동시 접속 수 (기본: 옵션 수 * 200)
+const DEFAULT_MAX_VUS = 200 * OPTION_IDS.length;
 // 필요 시 MAX_VUS override 가능
 const MAX_VUS = __ENV.MAX_VUS ? parseInt(__ENV.MAX_VUS) : DEFAULT_MAX_VUS;
 const LOGIN_FAIL_DELAY_SEC = __ENV.LOGIN_FAIL_DELAY_SEC ? parseFloat(__ENV.LOGIN_FAIL_DELAY_SEC) : 2;
@@ -151,6 +155,11 @@ function chooseApiBase(userId) {
   if (API_BASES.length === 1) return API_BASES[0];
   const idx = userId % API_BASES.length;
   return API_BASES[idx];
+}
+
+function chooseOptionId(vu) {
+  const idx = (vu - 1) % OPTION_IDS.length;
+  return OPTION_IDS[idx];
 }
 
 function extractAccessToken(res) {
@@ -480,7 +489,7 @@ function seatSelection(userId, optionId, queueToken) {
 export default function () {
   // 모든 VU가 서로 다른 userId로 순차 로그인 (VU1 -> user1, VU2 -> user2, ...)
   const userId = __VU;
-  const optionId = OPTION_ID;
+  const optionId = chooseOptionId(__VU);
   const apiBase = chooseApiBase(userId);
 
   // 로그인
@@ -578,7 +587,7 @@ export function handleSummary(data) {
   lines.push('=== Realtime Stress Test Summary ===');
   lines.push(`flow: login -> queue -> token -> realtime seat`);
   lines.push(`target vus: ${MAX_VUS} | ws endpoints: ${WS_BASE_URLS.length}`);
-  lines.push(`option: ${OPTION_ID}`);
+  lines.push(`options: ${OPTION_IDS.join(',')} (count=${OPTION_IDS.length})`);
   lines.push('');
   lines.push('[login]');
   lines.push(`- success: ${loginOk}`);
