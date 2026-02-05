@@ -112,7 +112,7 @@ function pickRandomSeats(count, unavailable) {
 
 // ==================== 메인 ====================
 export default function () {
-  const userId = __VU * 10000 + __ITER;
+  const userId = __VU;
   concurrentUsers.add(1);
   peakVUs.add(__VU);
 

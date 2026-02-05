@@ -118,7 +118,7 @@ function pickRandomSeats(count, occupied, sold, myLocked) {
 
 // ==================== 메인: 실제 사용자 시뮬레이션 ====================
 export default function () {
-  const userId = __VU * 1000 + __ITER;  // 유니크 userId
+  const userId = __VU;
   const flowStart = Date.now();
 
   const serverId = Math.floor(Math.random() * 1000);

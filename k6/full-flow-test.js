@@ -350,7 +350,7 @@ function seatSelection(userId, queueToken) {
 
 // ==================== 메인: 전체 플로우 ====================
 export default function () {
-  const userId = __VU * 10000 + __ITER + 1;
+  const userId = __VU;
 
   // 1단계: 대기열 → 토큰 발급
   const queueToken = joinQueueAndGetToken(userId);
