@@ -17,11 +17,17 @@ const WS_BASE_URLS = (__ENV.WS_BASE_URLS
 
 const PERFORMANCE_ID = __ENV.PERFORMANCE_ID ? parseInt(__ENV.PERFORMANCE_ID) : 1;
 const OPTION_ID = __ENV.OPTION_ID ? parseInt(__ENV.OPTION_ID) : 1;
+const OPTION_IDS = (__ENV.OPTION_IDS
+  ? __ENV.OPTION_IDS.split(',').map((s) => parseInt(s.trim())).filter((n) => Number.isFinite(n))
+  : [OPTION_ID]);
+const USERS_PER_OPTION = __ENV.USERS_PER_OPTION ? parseInt(__ENV.USERS_PER_OPTION) : 200;
 const TOTAL_SEATS = __ENV.TOTAL_SEATS ? parseInt(__ENV.TOTAL_SEATS) : 98;
 const ALL_SEATS = Array.from({ length: TOTAL_SEATS }, (_, i) => i + 1);
 
-// VU 수 조절: k6 run -e MAX_VUS=300 realtime-stress-test.js
-const MAX_VUS = __ENV.MAX_VUS ? parseInt(__ENV.MAX_VUS) : 200;
+// 옵션별 접속 수 제한(기본 200명): 총 VU = 옵션 수 * 옵션별 인원
+const DEFAULT_MAX_VUS = OPTION_IDS.length * USERS_PER_OPTION;
+// 필요 시 MAX_VUS override 가능 (미지정 시 옵션 수 * 옵션당 인원)
+const MAX_VUS = __ENV.MAX_VUS ? parseInt(__ENV.MAX_VUS) : DEFAULT_MAX_VUS;
 
 // ==================== 메트릭 ====================
 // 로그인 / 대기열
@@ -148,6 +154,12 @@ function chooseApiBase(userId) {
   return API_BASES[idx];
 }
 
+function chooseOptionId(vu) {
+  const optionIndex = Math.floor((vu - 1) / USERS_PER_OPTION);
+  if (optionIndex < 0 || optionIndex >= OPTION_IDS.length) return null;
+  return OPTION_IDS[optionIndex];
+}
+
 function extractAccessToken(res) {
   // 1) JSON body: accessToken / access_token
   try {
@@ -199,14 +211,14 @@ function login(userId, apiBase) {
   return null;
 }
 
-function joinQueue(userId, accessToken, apiBase) {
+function joinQueue(userId, optionId, accessToken, apiBase) {
   const headers = { 'Content-Type': 'application/json' };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (HOST_HEADER) headers.Host = HOST_HEADER;
 
   const res = http.post(
     `${apiBase}/api/queue/in`,
-    JSON.stringify({ performanceId: PERFORMANCE_ID, optionId: OPTION_ID }),
+    JSON.stringify({ performanceId: PERFORMANCE_ID, optionId }),
     {
       headers,
       timeout: '10s',
@@ -221,13 +233,13 @@ function joinQueue(userId, accessToken, apiBase) {
   return false;
 }
 
-function waitQueueToken(userId, accessToken, startTs, apiBase) {
+function waitQueueToken(userId, optionId, accessToken, startTs, apiBase) {
   const headers = { Accept: 'text/event-stream' };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (HOST_HEADER) headers.Host = HOST_HEADER;
 
   const res = http.get(
-    `${apiBase}/api/queue/status?performanceId=${PERFORMANCE_ID}&optionId=${OPTION_ID}`,
+    `${apiBase}/api/queue/status?performanceId=${PERFORMANCE_ID}&optionId=${optionId}`,
     {
       headers,
       timeout: '60s',
@@ -263,7 +275,7 @@ function waitQueueToken(userId, accessToken, startTs, apiBase) {
   return null;
 }
 
-function seatSelection(userId, queueToken) {
+function seatSelection(userId, optionId, queueToken) {
   if (!queueToken) return;
 
   concurrentUsers.add(1);
@@ -275,7 +287,7 @@ function seatSelection(userId, queueToken) {
   const serverId = Math.floor(Math.random() * 1000);
   const sessionId = randomString(8);
   const encodedToken = encodeURIComponent(queueToken);
-  const url = `${baseUrl}/${serverId}/${sessionId}/websocket?performanceId=${PERFORMANCE_ID}&optionId=${OPTION_ID}&queueToken=${encodedToken}&userId=${userId}`;
+  const url = `${baseUrl}/${serverId}/${sessionId}/websocket?performanceId=${PERFORMANCE_ID}&optionId=${optionId}&queueToken=${encodedToken}&userId=${userId}`;
 
   const wsParams = HOST_HEADER ? { headers: { Host: HOST_HEADER } } : {};
 
@@ -310,7 +322,7 @@ function seatSelection(userId, queueToken) {
         }));
         sockjsSend(socket, createStompFrame('SUBSCRIBE', {
           id: `sub-${subId++}`,
-          destination: `/topic/seats.${PERFORMANCE_ID}.${OPTION_ID}`,
+          destination: `/topic/seats.${PERFORMANCE_ID}.${optionId}`,
         }));
         sockjsSend(socket, createStompFrame('SEND', {
           destination: '/app/seats/init',
@@ -411,7 +423,7 @@ function seatSelection(userId, queueToken) {
         'content-type': 'application/json',
       }, JSON.stringify({
         performanceId: PERFORMANCE_ID,
-        optionId: OPTION_ID,
+        optionId,
         seatIds: targets,
       })));
     }
@@ -426,7 +438,7 @@ function seatSelection(userId, queueToken) {
         'content-type': 'application/json',
       }, JSON.stringify({
         performanceId: PERFORMANCE_ID,
-        optionId: OPTION_ID,
+        optionId,
         seatIds: releaseTargets,
       })));
       releaseTargets.forEach((id) => myLocked.delete(id));
@@ -446,7 +458,7 @@ function seatSelection(userId, queueToken) {
           'content-type': 'application/json',
         }, JSON.stringify({
           performanceId: PERFORMANCE_ID,
-          optionId: OPTION_ID,
+          optionId,
           seatIds: [...myLocked],
         })));
         seatReleased.add(myLocked.size);
@@ -475,59 +487,67 @@ function seatSelection(userId, queueToken) {
 export default function () {
   // 모든 VU가 서로 다른 userId로 순차 로그인 (VU1 -> user1, VU2 -> user2, ...)
   const userId = __VU;
+  const optionId = chooseOptionId(__VU);
+  if (optionId === null) return;
   const apiBase = chooseApiBase(userId);
 
   // 로그인
   const accessToken = login(userId, apiBase);
 
   // 대기열 입장
-  const queued = joinQueue(userId, accessToken, apiBase);
+  const queued = joinQueue(userId, optionId, accessToken, apiBase);
   const queueStart = Date.now();
-  const queueToken = queued ? waitQueueToken(userId, accessToken, queueStart, apiBase) : null;
+  const queueToken = queued ? waitQueueToken(userId, optionId, accessToken, queueStart, apiBase) : null;
 
   if (!queueToken) {
     // test-seats-token.html과 동일하게 유효 토큰이 없으면 소켓 연결을 시도하지 않음
     return;
   }
 
-  seatSelection(userId, queueToken);
+  seatSelection(userId, optionId, queueToken);
 }
 
 // ==================== 결과 요약 ====================
 export function handleSummary(data) {
-  const lines = [];
   const metrics = (data && data.metrics) ? data.metrics : {};
+  const lines = [];
+
+  const asNumber = (v, fallback = 0) => (typeof v === 'number' && isFinite(v) ? v : fallback);
+  const formatMs = (v) => (typeof v === 'number' && isFinite(v) ? `${v.toFixed(1)}ms` : 'N/A');
+  const formatSec = (v) => (typeof v === 'number' && isFinite(v) ? `${(v / 1000).toFixed(1)}s` : 'N/A');
+  const formatPercent = (v) => (typeof v === 'number' && isFinite(v) ? `${(v * 100).toFixed(1)}%` : 'N/A');
+
   const get = (name) => {
     const metric = metrics[name];
     return (metric && metric.values) ? metric.values : {};
   };
 
-  const loginOk = get('login_success').count || 0;
-  const loginFail = get('login_failed').count || 0;
+  const loginOk = asNumber(get('login_success').count);
+  const loginFail = asNumber(get('login_failed').count);
   const loginT = get('login_time_ms');
 
-  const joined = get('queue_joined').count || 0;
-  const joinFail = get('queue_join_failed').count || 0;
-  const issued = get('token_issued').count || 0;
-  const tFailed = get('token_failed').count || 0;
+  const joined = asNumber(get('queue_joined').count);
+  const joinFail = asNumber(get('queue_join_failed').count);
+  const issued = asNumber(get('token_issued').count);
+  const tFailed = asNumber(get('token_failed').count);
   const q2t = get('queue_to_token_ms');
 
-  const requests = get('seat_requests').count || 0;
-  const secured = get('seat_secured').count || 0;
-  const denied = get('seat_denied').count || 0;
-  const released = get('seat_released').count || 0;
-  const changeMind = get('seat_change_mind').count || 0;
+  const requests = asNumber(get('seat_requests').count);
+  const secured = asNumber(get('seat_secured').count);
+  const denied = asNumber(get('seat_denied').count);
+  const released = asNumber(get('seat_released').count);
+  const changeMind = asNumber(get('seat_change_mind').count);
   const sr = get('seat_secure_rate').rate;
   const rt = get('seat_response_ms');
 
-  const sameSeat = get('race_same_seat').count || 0;
-  const won = get('race_won').count || 0;
-  const lost = get('race_lost').count || 0;
+  const sameSeat = asNumber(get('race_same_seat').count);
+  const won = asNumber(get('race_won').count);
+  const lost = asNumber(get('race_lost').count);
   const rr = get('race_win_rate').rate;
 
-  const connFailed = get('ws_connect_failed').count || 0;
-  const sErrors = get('stomp_errors').count || 0;
-  const sessions = get('total_sessions').count || 0;
+  const connFailed = asNumber(get('ws_connect_failed').count);
+  const sErrors = asNumber(get('stomp_errors').count);
+  const sessions = asNumber(get('total_sessions').count);
   const wsConnMetric = metrics.ws_connecting;
   const wsConn = (wsConnMetric && wsConnMetric.values) ? wsConnMetric.values : {};
   const wsSessionsMetric = metrics.ws_sessions;
@@ -535,8 +555,8 @@ export function handleSummary(data) {
 
   const checksMetric = metrics.checks;
   const checksValues = (checksMetric && checksMetric.values) ? checksMetric.values : {};
-  const checksOk = checksValues.passes || 0;
-  const checksFail = checksValues.fails || 0;
+  const checksOk = asNumber(checksValues.passes);
+  const checksFail = asNumber(checksValues.fails);
 
   // 엔드포인트 분배 요약 (태그 기반)
   const baseDist = [];
@@ -550,73 +570,78 @@ export function handleSummary(data) {
     baseDist.push({ base, count });
   });
   if (baseDist.length === 0) baseDist.push({ base: WS_BASE_URLS.join(','), count: requests });
+  baseDist.sort((a, b) => b.count - a.count);
 
   lines.push('');
-  lines.push('╔═══════════════════════════════════════════════════════════════════════╗');
-  lines.push(`║  로그인 → 대기열 → 토큰 → 실시간 좌석 부하 (WS ${WS_BASE_URLS.length}개) / ${MAX_VUS}명  ║`);
-  lines.push('╠═══════════════════════════════════════════════════════════════════════╣');
-  lines.push('║                                                                       ║');
-  lines.push('║  [ 로그인 ]                                                           ║');
-  lines.push(`║    성공:              ${String(loginOk).padStart(6)}회                                    ║`);
-  lines.push(`║    실패:              ${String(loginFail).padStart(6)}회                                    ║`);
-  lines.push(`║    응답시간 avg:      ${loginT.avg ? loginT.avg.toFixed(1) + 'ms' : 'N/A'}                                         ║`);
-  lines.push('║                                                                       ║');
-  lines.push('║  [ 대기열 → 토큰 ]                                                    ║');
-  lines.push(`║    대기열 등록 성공:  ${String(joined).padStart(6)}회                                    ║`);
-  lines.push(`║    대기열 등록 실패:  ${String(joinFail).padStart(6)}회                                    ║`);
-  lines.push(`║    토큰 발급 성공:    ${String(issued).padStart(6)}회                                    ║`);
-  lines.push(`║    토큰 발급 실패:    ${String(tFailed).padStart(6)}회                                    ║`);
-  lines.push(`║    대기→발급 시간 avg:${q2t.avg ? (q2t.avg / 1000).toFixed(1) + 's' : 'N/A'}                                         ║`);
-  lines.push(`║    대기→발급 시간 p95:${q2t['p(95)'] ? (q2t['p(95)'] / 1000).toFixed(1) + 's' : 'N/A'}                                         ║`);
-  lines.push('║                                                                       ║');
-  lines.push('║  [ 엔드포인트 분배 ]                                                  ║');
+  lines.push('=== Realtime Stress Test Summary ===');
+  lines.push(`flow: login -> queue -> token -> realtime seat`);
+  lines.push(`target vus: ${MAX_VUS} | ws endpoints: ${WS_BASE_URLS.length}`);
+  lines.push(`options: ${OPTION_IDS.join(',')} | users per option: ${USERS_PER_OPTION}`);
+  lines.push('');
+  lines.push('[login]');
+  lines.push(`- success: ${loginOk}`);
+  lines.push(`- failed: ${loginFail}`);
+  lines.push(`- response avg: ${formatMs(loginT.avg)}`);
+  lines.push('');
+  lines.push('[queue -> token]');
+  lines.push(`- queue joined: ${joined}`);
+  lines.push(`- queue join failed: ${joinFail}`);
+  lines.push(`- token issued: ${issued}`);
+  lines.push(`- token failed: ${tFailed}`);
+  lines.push(`- queue->token avg: ${formatSec(q2t.avg)}`);
+  lines.push(`- queue->token p95: ${formatSec(q2t['p(95)'])}`);
+  lines.push('');
+  lines.push('[endpoint distribution]');
   baseDist.forEach(({ base, count }) => {
-    lines.push(`║    ${base.padEnd(35).slice(0, 35)} : ${String(count).padStart(6)} 회               ║`);
+    lines.push(`- ${base}: ${count}`);
   });
-  lines.push('║                                                                       ║');
-  lines.push('║  [ 좌석 선점 ]                                                        ║');
-  lines.push(`║    선점 요청:         ${String(requests).padStart(6)}회                                    ║`);
-  lines.push(`║    선점 확보:         ${String(secured).padStart(6)}회                                    ║`);
-  lines.push(`║    선점 거절:         ${String(denied).padStart(6)}회                                    ║`);
-  lines.push(`║    좌석 해제:         ${String(released).padStart(6)}건                                    ║`);
-  lines.push(`║    변심:              ${String(changeMind).padStart(6)}회                                    ║`);
-  lines.push(`║    좌석 확보율:       ${sr !== undefined ? (sr * 100).toFixed(1) + '%' : 'N/A'}                                          ║`);
-  lines.push('║                                                                       ║');
-  lines.push('║  [ 좌석 경쟁 ]                                                        ║');
-  lines.push(`║    동일 좌석 경쟁:    ${String(sameSeat).padStart(6)}회                                    ║`);
-  lines.push(`║    경쟁 승리:         ${String(won).padStart(6)}회                                    ║`);
-  lines.push(`║    경쟁 패배:         ${String(lost).padStart(6)}회                                    ║`);
-  lines.push(`║    경쟁 승률:         ${rr !== undefined ? (rr * 100).toFixed(1) + '%' : 'N/A'}                                          ║`);
-  lines.push('║                                                                       ║');
-  lines.push('║  [ 서버 응답 성능 ]                                                   ║');
-  lines.push(`║    좌석 응답 avg:     ${rt.avg ? rt.avg.toFixed(1) + 'ms' : 'N/A'}                                         ║`);
-  lines.push(`║    좌석 응답 p50:     ${rt.med ? rt.med.toFixed(1) + 'ms' : 'N/A'}                                         ║`);
-  lines.push(`║    좌석 응답 p95:     ${rt['p(95)'] ? rt['p(95)'].toFixed(1) + 'ms' : 'N/A'}                                         ║`);
-  lines.push(`║    좌석 응답 max:     ${rt.max ? rt.max.toFixed(1) + 'ms' : 'N/A'}                                         ║`);
-  lines.push(`║    WS 연결시간 avg:   ${wsConn.avg ? wsConn.avg.toFixed(1) + 'ms' : 'N/A'}                                         ║`);
-  lines.push(`║    WS 연결시간 p95:   ${wsConn['p(95)'] ? wsConn['p(95)'].toFixed(1) + 'ms' : 'N/A'}                                         ║`);
-  lines.push('║                                                                       ║');
-  lines.push('║  [ 서버 안정성 ]                                                     ║');
-  lines.push(`║    총 WS 세션:        ${String(wsSessions.count || 0).padStart(6)}개                                    ║`);
-  lines.push(`║    연결 성공:         ${String(checksOk).padStart(6)}회                                    ║`);
-  lines.push(`║    연결 실패:         ${String(checksFail).padStart(6)}회                                    ║`);
-  lines.push(`║    WS 에러:           ${String(connFailed).padStart(6)}회                                    ║`);
-  lines.push(`║    STOMP 에러:        ${String(sErrors).padStart(6)}회                                    ║`);
+  lines.push('');
+  lines.push('[seat lock]');
+  lines.push(`- lock requests: ${requests}`);
+  lines.push(`- lock success: ${secured}`);
+  lines.push(`- lock failed: ${denied}`);
+  lines.push(`- released seats: ${released}`);
+  lines.push(`- change mind: ${changeMind}`);
+  lines.push(`- secure rate: ${formatPercent(sr)}`);
+  lines.push('');
+  lines.push('[race]');
+  lines.push(`- same seat race: ${sameSeat}`);
+  lines.push(`- race win: ${won}`);
+  lines.push(`- race lose: ${lost}`);
+  lines.push(`- race win rate: ${formatPercent(rr)}`);
+  lines.push('');
+  lines.push('[latency]');
+  lines.push(`- seat response avg: ${formatMs(rt.avg)}`);
+  lines.push(`- seat response p50: ${formatMs(rt.med)}`);
+  lines.push(`- seat response p95: ${formatMs(rt['p(95)'])}`);
+  lines.push(`- seat response max: ${formatMs(rt.max)}`);
+  lines.push(`- ws connect avg: ${formatMs(wsConn.avg)}`);
+  lines.push(`- ws connect p95: ${formatMs(wsConn['p(95)'])}`);
+  lines.push('');
+  lines.push('[stability]');
+  lines.push(`- total session attempts: ${sessions}`);
+  lines.push(`- total ws sessions: ${asNumber(wsSessions.count)}`);
+  lines.push(`- check passed: ${checksOk}`);
+  lines.push(`- check failed: ${checksFail}`);
+  lines.push(`- ws runtime errors: ${connFailed}`);
+  lines.push(`- stomp errors: ${sErrors}`);
+  lines.push('');
 
+  const warnings = [];
   if (checksFail > 0 || connFailed > 0 || sErrors > 0) {
-    lines.push('║                                                                       ║');
-    lines.push('║    ⚠ 연결 실패/에러 발생 → 서버 한계 도달 가능성                        ║');
+    warnings.push('connection failures/errors detected (possible server capacity issue)');
   }
-  if (rt['p(95)'] && rt['p(95)'] > 1000) {
-    lines.push('║    ⚠ p95 응답시간 1초 초과 → 서버 부하 높음                             ║');
+  if (asNumber(rt['p(95)']) > 1000) {
+    warnings.push('seat response p95 is over 1s (high server load)');
   }
-  if (checksFail === 0 && connFailed === 0 && sErrors === 0 && joinFail === 0) {
-    lines.push('║                                                                       ║');
-    lines.push(`║    ✓ ${MAX_VUS}명 전체 플로우 안정적 처리                                  ║`);
+  if (warnings.length === 0 && joinFail === 0) {
+    lines.push(`[health] OK (${MAX_VUS} users flow handled stably)`);
+  } else {
+    lines.push('[health] WARN');
+    warnings.forEach((w) => lines.push(`- ${w}`));
+    if (joinFail > 0) lines.push('- queue join failures exist');
   }
 
-  lines.push('║                                                                       ║');
-  lines.push('╚═══════════════════════════════════════════════════════════════════════╝');
   lines.push('');
 
   return {
