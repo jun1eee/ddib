@@ -235,7 +235,7 @@ function waitQueueToken(userId, optionId, accessToken, startTs, apiBase) {
     `${apiBase}/api/queue/status?performanceId=${PERFORMANCE_ID}&optionId=${optionId}`,
     {
       headers,
-      timeout: '60s',
+      timeout: '120s',
     }
   );
 
