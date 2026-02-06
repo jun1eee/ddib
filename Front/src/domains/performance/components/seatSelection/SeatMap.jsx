@@ -15,19 +15,19 @@ export function SeatMap({
 
         <div className="flex gap-4 justify-center text-sm flex-wrap">
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-red-200 border border-red-300 rounded" />
+            <div className="w-6 h-6 bg-[#3D4B83] border border-[#5E6FB2] rounded" />
             <span>VIP</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-blue-200 border border-blue-300 rounded" />
+            <div className="w-6 h-6 bg-[#6D7CC2] border border-[#5E6FB2] rounded" />
             <span>R</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-emerald-200 border border-emerald-300 rounded" />
+            <div className="w-6 h-6 bg-[#C4CDEA] border border-[#94A3D5] rounded" />
             <span>S</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-indigo-500 border border-indigo-600 rounded" />
+            <div className="w-6 h-6 bg-white border border-black rounded" />
             <span>선택 좌석</span>
           </div>
           <div className="flex items-center gap-2">

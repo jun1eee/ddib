@@ -1,7 +1,6 @@
-export const ZONE_MAPPING = { VVIP: 'VIP', VIP: 'R', R: 'S' };
 export const ZONE_ORDER = ['VIP', 'R', 'S'];
 
-export const mapSeatTypeToZone = (seatType) => ZONE_MAPPING[seatType] || seatType || '';
+export const mapSeatTypeToZone = (seatType) => seatType || '';
 
 export const getMappedSeatConfig = (seatConfig = []) => {
   const normalized = Array.isArray(seatConfig) ? seatConfig : [];
@@ -32,22 +31,22 @@ export const formatTime = (seconds) => {
 export const getSeatColorClass = ({ seat, isSelected }) => {
   if (!seat) return 'bg-muted';
 
-  if (isSelected || seat.status === 'mine') {
-    return 'bg-indigo-500 hover:bg-indigo-600 text-white';
-  }
+  if (isSelected || seat.status === 'mine') {              
+     return 'bg-white hover:bg-[#EEF2F9] text-[#3D4B83] border border-[#3D4B83] ring-2 ring-[#6D7CC2] shadow-[0_0_0_2px_rgba(109,124,194,0.25)]';                                 
+  }       
 
   if (seat.status === 'sold' || seat.status === 'occupied') {
     return 'bg-gray-300 text-gray-500 cursor-not-allowed';
   }
 
   if (seat.zone === 'VIP') {
-    return 'bg-red-200 hover:bg-red-300 text-red-800';
+    return 'bg-[#3D4B83] hover:bg-[#5E6FB2] text-white';
   }
   if (seat.zone === 'R') {
-    return 'bg-blue-200 hover:bg-blue-300 text-blue-800';
+    return 'bg-[#6D7CC2] hover:bg-[#5E6FB2] text-white';
   }
   if (seat.zone === 'S') {
-    return 'bg-emerald-200 hover:bg-emerald-300 text-emerald-800';
+    return 'bg-[#C4CDEA] hover:bg-[#94A3D5] text-[#3D4B83]';
   }
 
   return 'bg-gray-200 hover:bg-gray-300 text-gray-700';
